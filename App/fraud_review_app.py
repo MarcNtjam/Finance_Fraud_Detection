@@ -42,15 +42,18 @@ CATEG = ["account_type", "kyc_tier", "merchant_category", "channel"]
 
 def build_features(df, feature_names):
     """One-hot encode exactly as in training and align to the model's columns."""
-    X = pd.get_dummies(df[NUMERIC + CATEG], columns=CATEG, drop_first=True)
+    data = df[NUMERIC + CATEG].copy()
+    for col in CATEG:   # full category list, so a single row is encoded correctly too
+        data[col] = pd.Categorical(data[col], categories=meta["categorical_options"][col])
+    X = pd.get_dummies(data, columns=CATEG, drop_first=True)
     X = X.reindex(columns=feature_names, fill_value=0)   # guarantee identical column set/order
     return X
 
 def top_reasons(row, importances, k=3):
     """Human-readable 'why this scored high' for one transaction."""
     reasons = []
-    if row["transaction_velocity_1h"] >= 2:
-        reasons.append(f"{int(row['transaction_velocity_1h'])} transactions in the trailing hour (burst)")
+    if row["transaction_velocity_1h"] >= 1:   # value counts OTHER transactions in the past hour
+        reasons.append(f"burst of activity: {int(row['transaction_velocity_1h'])} other transaction(s) in the last hour")
     if row["amount_to_avg_ratio"] >= 3:
         reasons.append(f"{row['amount_to_avg_ratio']:.1f}× the account's normal spend")
     if row["merchant_category"] in ("Wire Transfer", "Payroll Transfer", "Crypto Exchange"):
@@ -159,7 +162,7 @@ with tab_score:
     with col1:
         amount = st.number_input("Amount", min_value=0.0, value=5000.0, step=100.0)
         avg30 = st.number_input("Account 30-day avg spend", min_value=1.0, value=5000.0, step=100.0)
-        velocity = st.number_input("Transactions in last 1h", min_value=0, max_value=20, value=1)
+        velocity = st.number_input("Other transactions in the last hour", min_value=0, max_value=20, value=0)
     with col2:
         acc_type = st.selectbox("Account type", opts["account_type"])
         kyc = st.selectbox("KYC tier", opts["kyc_tier"])
